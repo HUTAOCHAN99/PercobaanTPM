@@ -39,7 +39,7 @@ class HabitModel {
     TimeOfDay? parseReminderTime(dynamic time) {
       if (time is String) {
         final parts = time.split(':');
-        if (parts.length == 2) {
+        if (parts.length >= 2) {
           return TimeOfDay(
             hour: int.parse(parts[0]),
             minute: int.parse(parts[1]),

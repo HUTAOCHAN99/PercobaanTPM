@@ -28,7 +28,7 @@ class ReminderSettingRepository {
           .single();
 
       // debugPrint('📦 CREATE REMINDER RESPONSE: $response');
-      
+
       return ReminderSettingModel.fromJson(response);
     } catch (e, stackTrace) {
       log(
@@ -41,18 +41,19 @@ class ReminderSettingRepository {
     }
   }
 
-  Future<ReminderSettingModel> fetchReminderSettingsByHabit(
-    int habitId,
-  ) async {
+  Future<ReminderSettingModel> fetchReminderSettingsByHabit(int habitId) async {
     try {
       // debugPrint('📦 FETCHING REMINDERS FOR HABIT: $habitId');
 
       final response = await _supabaseClient
-          .from(_reminderSettingTableName)
+          .from('reminder_settings')
           .select('*')
           .eq('habit_id', habitId)
-          .order('time', ascending: true)
-          .single();
+          .maybeSingle();
+
+      if (response == null) {
+        throw Exception('No reminder found for habit $habitId');
+      }
 
       return ReminderSettingModel.fromJson(response);
     } catch (e, stackTrace) {
@@ -113,18 +114,18 @@ class ReminderSettingRepository {
       await _supabaseClient
           .from(_reminderSettingTableName)
           .delete()
-// <<<<<<< HEAD
+          // <<<<<<< HEAD
           .eq('habit_id', habitId);
 
       log(
         'DELETE REMINDER SETTING SUCCESS: Reminder setting $habitId deleted.',
         name: 'REMINDER_SETTING_REPO',
       );
-// =======
-          // .eq('id', intId);
+      // =======
+      // .eq('id', intId);
 
       // debugPrint('✅ DELETE REMINDER SETTING SUCCESS: Reminder setting $reminderSettingId deleted.');
-// >>>>>>> f2d2932ae1d617906d117abaeeb90fd7045aea0c
+      // >>>>>>> f2d2932ae1d617906d117abaeeb90fd7045aea0c
     } catch (e, stackTrace) {
       log(
         'DELETE REMINDER SETTING FAILURE: Failed to delete reminder setting $habitId.',

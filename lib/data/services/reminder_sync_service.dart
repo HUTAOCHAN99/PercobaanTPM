@@ -1,6 +1,8 @@
 // lib/data/services/reminder_sync_service.dart
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:purewill/data/repository/reminder_setting_repository.dart';
 import 'package:purewill/data/services/local_notification_service.dart';
 import 'package:purewill/domain/model/reminder_setting_model.dart';
@@ -21,7 +23,7 @@ class ReminderSyncService {
 
   Future<void> initialize() async {
     if (_isInitialized) return;
-    
+
     _repository = ReminderSettingRepository(_supabaseClient);
     await _setupRealtimeSubscription();
     await rescheduleAllReminders();
@@ -53,13 +55,15 @@ class ReminderSyncService {
     try {
       final eventType = payload.eventType;
       final record = payload.newRecord;
-      
+
       if (record.isNotEmpty) {
         final reminder = ReminderSettingModel.fromJson(record);
 
         switch (eventType) {
           case PostgresChangeEvent.insert:
-            debugPrint('📝 New reminder inserted for habit ${reminder.habitId}');
+            debugPrint(
+              '📝 New reminder inserted for habit ${reminder.habitId}',
+            );
             _scheduleReminderNotification(reminder);
             break;
           case PostgresChangeEvent.update:
@@ -85,6 +89,15 @@ class ReminderSyncService {
       debugPrint('🔄 ========== RESCHEDULING ALL REMINDERS ==========');
 
       // Cancel all notifications first
+      if (Platform.isAndroid) {
+        final status = await Permission.scheduleExactAlarm.status;
+        if (!status.isGranted) {
+          debugPrint(
+            '❌ SCHEDULE_EXACT_ALARM not granted - reminders may not fire!',
+          );
+          await Permission.scheduleExactAlarm.request();
+        }
+      }
       await _notificationService.cancelAllNotifications();
       debugPrint('   ✅ Cancelled all existing notifications');
 
@@ -128,11 +141,13 @@ class ReminderSyncService {
 
           if (reminder.id.isNotEmpty && reminder.isEnabled) {
             debugPrint('⏰ Scheduling reminder for: $habitName');
-            debugPrint('   - Time: ${reminder.time.hour}:${reminder.time.minute}');
+            debugPrint(
+              '   - Time: ${reminder.time.hour}:${reminder.time.minute}',
+            );
             debugPrint('   - Sound: ${reminder.isSoundEnabled}');
             debugPrint('   - Vibration: ${reminder.isVibrationEnabled}');
             debugPrint('   - Repeat daily: ${reminder.repeatDaily}');
-            
+
             await _scheduleReminderNotification(reminder, habitName: habitName);
             scheduledCount++;
           } else {
@@ -154,10 +169,9 @@ class ReminderSyncService {
       debugPrint('   - Habits with reminder enabled: $enabledReminderCount');
       debugPrint('   - Successfully scheduled: $scheduledCount');
       debugPrint('✅ All reminders rescheduled successfully');
-      
+
       // Verify scheduled notifications
       await _verifyScheduledNotifications();
-      
     } catch (e) {
       debugPrint('❌ Error rescheduling reminders: $e');
     }
@@ -168,21 +182,23 @@ class ReminderSyncService {
       final habitId = habit['id'] as int;
       final habitName = habit['name'] as String;
       final reminderTimeStr = habit['reminder_time'] as String?;
-      
+
       if (reminderTimeStr == null) {
         debugPrint('   ⚠️ No reminder_time in habit table for $habitName');
         return;
       }
-      
+
       final timeParts = reminderTimeStr.split(':');
       if (timeParts.length >= 2) {
         final time = TimeOfDay(
           hour: int.parse(timeParts[0]),
           minute: int.parse(timeParts[1]),
         );
-        
-        debugPrint('   📱 Using fallback reminder for $habitName at ${time.hour}:${time.minute}');
-        
+
+        debugPrint(
+          '   📱 Using fallback reminder for $habitName at ${time.hour}:${time.minute}',
+        );
+
         await _notificationService.scheduleHabitReminder(
           id: habitId,
           title: 'Habit Reminder: $habitName',
@@ -202,13 +218,17 @@ class ReminderSyncService {
   Future<void> _verifyScheduledNotifications() async {
     try {
       final pending = await _notificationService.getPendingNotifications();
-      debugPrint('📋 Verification: ${pending.length} total notifications pending');
-      
+      debugPrint(
+        '📋 Verification: ${pending.length} total notifications pending',
+      );
+
       if (pending.isEmpty) {
         debugPrint('⚠️ WARNING: No pending notifications found!');
       } else {
         for (final notification in pending) {
-          debugPrint('   - ID: ${notification.id}, Title: ${notification.title}');
+          debugPrint(
+            '   - ID: ${notification.id}, Title: ${notification.title}',
+          );
         }
       }
     } catch (e) {
@@ -292,7 +312,9 @@ class ReminderSyncService {
     try {
       final notificationId = reminder.habitId;
       await _notificationService.cancelNotification(notificationId);
-      debugPrint('✅ Reminder cancelled for habit ${reminder.habitId} (ID: $notificationId)');
+      debugPrint(
+        '✅ Reminder cancelled for habit ${reminder.habitId} (ID: $notificationId)',
+      );
     } catch (e) {
       debugPrint('❌ Error cancelling reminder: $e');
     }
@@ -304,13 +326,13 @@ class ReminderSyncService {
   Future<void> rescheduleReminderForHabit(int habitId) async {
     try {
       debugPrint('🔄 [RESCHEDULE] Rescheduling reminder for habit: $habitId');
-      
+
       final reminder = await _repository.fetchReminderSettingsByHabit(habitId);
-      
+
       if (reminder.isEnabled) {
         // Cancel old notification
         await _notificationService.cancelNotification(habitId);
-        
+
         // Get habit name
         String habitName = '';
         try {
@@ -323,9 +345,11 @@ class ReminderSyncService {
         } catch (e) {
           habitName = 'Habit $habitId';
         }
-        
-        debugPrint('   📅 Scheduling daily repeat at ${reminder.time.hour}:${reminder.time.minute}');
-        
+
+        debugPrint(
+          '   📅 Scheduling daily repeat at ${reminder.time.hour}:${reminder.time.minute}',
+        );
+
         // Gunakan repeatDaily: true agar notifikasi otomatis repeat setiap hari
         // menggunakan matchDateTimeComponents, tidak perlu reschedule manual lagi
         await _notificationService.scheduleHabitReminder(
@@ -338,13 +362,19 @@ class ReminderSyncService {
           enableSound: reminder.isSoundEnabled,
           enableVibration: reminder.isVibrationEnabled,
         );
-        
-        debugPrint('✅ [RESCHEDULE] Successfully rescheduled daily reminder for habit $habitId');
+
+        debugPrint(
+          '✅ [RESCHEDULE] Successfully rescheduled daily reminder for habit $habitId',
+        );
       } else {
-        debugPrint('⚠️ [RESCHEDULE] Reminder not enabled for habit $habitId, skipping reschedule');
+        debugPrint(
+          '⚠️ [RESCHEDULE] Reminder not enabled for habit $habitId, skipping reschedule',
+        );
       }
     } catch (e) {
-      debugPrint('❌ [RESCHEDULE] Error rescheduling reminder for habit $habitId: $e');
+      debugPrint(
+        '❌ [RESCHEDULE] Error rescheduling reminder for habit $habitId: $e',
+      );
     }
   }
 

@@ -79,12 +79,7 @@ class TimezoneService {
         return 'Asia/Kolkata';       // IST
       case 6:
         return 'Asia/Dhaka';         // BST
-      case 7:
-        return 'Asia/Jakarta';       // WIB
-      case 8:
-        return 'Asia/Singapore';     // SGT
-      case 9:
-        return 'Asia/Tokyo';         // JST
+         // JST
       case 10:
         return 'Australia/Sydney';   // AEST
       case 11:

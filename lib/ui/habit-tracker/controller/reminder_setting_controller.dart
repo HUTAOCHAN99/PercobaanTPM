@@ -62,22 +62,15 @@ class ReminderSettingController with ChangeNotifier {
   Future<void> _loadReminderSettings() async {
     try {
       _addDebugLog('🔄 Loading reminder settings for habit: ${habit.id}');
-
-      final settings = await _repository.fetchReminderSettingsByHabit(habit.id);
-
-      if (settings.isEmpty == false) {
-        _reminderSetting = settings;
-        _initializeFormFromModel(_reminderSetting!);
-        _addDebugLog('✅ Loaded existing reminder: ${_reminderSetting!.formattedTime}');
-      } else {
-        _reminderSetting = ReminderSettingModel.empty(habitId: habit.id);
-        _initializeFormFromModel(_reminderSetting!);
-        _addDebugLog('✅ Created new reminder model');
-      }
-      _lastErrorMessage = null;
+      _reminderSetting = await _repository.fetchReminderSettingsByHabit(
+        habit.id,
+      );
+      _initializeFormFromModel(_reminderSetting!);
+      _addDebugLog(
+        '✅ Loaded existing reminder: ${_reminderSetting!.formattedTime}',
+      );
     } catch (e) {
-      _lastErrorMessage = e.toString();
-      _addDebugLog('❌ Error loading reminder settings: $e', isError: true);
+      _addDebugLog('ℹ️ No existing reminder, using empty model: $e');
       _reminderSetting = ReminderSettingModel.empty(habitId: habit.id);
       _initializeFormFromModel(_reminderSetting!);
     } finally {
@@ -103,7 +96,9 @@ class ReminderSettingController with ChangeNotifier {
     _soundEnabled = model.isSoundEnabled;
     _vibrationEnabled = model.isVibrationEnabled;
 
-    _addDebugLog('✅ Form initialized with time: ${_selectedTime.hour}:${_selectedTime.minute}');
+    _addDebugLog(
+      '✅ Form initialized with time: ${_selectedTime.hour}:${_selectedTime.minute}',
+    );
   }
 
   void _addDebugLog(String message, {bool isError = false}) {
@@ -201,7 +196,9 @@ class ReminderSettingController with ChangeNotifier {
           : _snoozeOptions[_selectedSnoozeIndex];
 
       _addDebugLog('💾 SAVING REMINDER SETTINGS...');
-      _addDebugLog('   - Selected Time: ${_selectedTime.hour}:${_selectedTime.minute}');
+      _addDebugLog(
+        '   - Selected Time: ${_selectedTime.hour}:${_selectedTime.minute}',
+      );
       _addDebugLog('   - Enabled: $_pushNotification');
       _addDebugLog('   - Repeat Daily: $_repeatDaily');
       _addDebugLog('   - Sound Enabled: $_soundEnabled');
@@ -232,17 +229,21 @@ class ReminderSettingController with ChangeNotifier {
       );
 
       _reminderSetting = await _repository.createReminderSetting(newReminder);
-      _addDebugLog('✅ Reminder saved to database (ID: ${_reminderSetting!.id})');
+      _addDebugLog(
+        '✅ Reminder saved to database (ID: ${_reminderSetting!.id})',
+      );
 
       // Schedule notification
       if (_pushNotification) {
         final scheduleResult = await _scheduleNotificationWithDebug();
         if (scheduleResult['success'] == true) {
           _addDebugLog('✅ ${scheduleResult['message']}');
-          result['message'] = 'Reminder settings saved and notification scheduled';
+          result['message'] =
+              'Reminder settings saved and notification scheduled';
         } else {
           _addDebugLog('⚠️ ${scheduleResult['message']}', isError: true);
-          result['message'] = 'Settings saved but notification scheduling had issues';
+          result['message'] =
+              'Settings saved but notification scheduling had issues';
           result['error'] = scheduleResult['error'];
         }
       } else {
@@ -255,9 +256,8 @@ class ReminderSettingController with ChangeNotifier {
       _hasChanges = false;
       _lastErrorMessage = null;
       result['success'] = true;
-      
+
       _addDebugLog('✅ ALL DONE! Reminder settings saved successfully');
-      
     } catch (e, stackTrace) {
       _lastErrorMessage = e.toString();
       result['success'] = false;
@@ -269,13 +269,14 @@ class ReminderSettingController with ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
-    
+
     return result;
   }
 
   Future<void> _updateHabitReminderSettings(bool reminderEnabled) async {
-    final timeString = '${_selectedTime.hour.toString().padLeft(2, '0')}:'
-                       '${_selectedTime.minute.toString().padLeft(2, '0')}:00';
+    final timeString =
+        '${_selectedTime.hour.toString().padLeft(2, '0')}:'
+        '${_selectedTime.minute.toString().padLeft(2, '0')}:00';
 
     _addDebugLog('🔄 Updating habit settings:');
     _addDebugLog('   - Reminder Enabled: $reminderEnabled');
@@ -302,10 +303,10 @@ class ReminderSettingController with ChangeNotifier {
       'message': '',
       'error': null,
     };
-    
+
     try {
       _addDebugLog('🔔 SCHEDULING NOTIFICATION...');
-      
+
       // Cancel existing notifications first
       await _notificationService.cancelNotification(habit.id);
       await _notificationService.cancelHabitNotifications(habit.id);
@@ -330,7 +331,8 @@ class ReminderSettingController with ChangeNotifier {
       if (Platform.isAndroid) {
         final exactAlarmGranted = await _checkExactAlarmPermission();
         if (!exactAlarmGranted) {
-          result['message'] = 'Exact alarm permission diperlukan. Aktifkan di Settings > Apps > PureWill > Alarms & Reminders';
+          result['message'] =
+              'Exact alarm permission diperlukan. Aktifkan di Settings > Apps > PureWill > Alarms & Reminders';
           result['error'] = 'EXACT_ALARM_PERMISSION_DENIED';
           _addDebugLog(result['message'], isError: true);
           return result;
@@ -365,17 +367,18 @@ class ReminderSettingController with ChangeNotifier {
         if (scheduleResult['scheduledDate'] != null) {
           final scheduled = scheduleResult['scheduledDate'] as DateTime;
           final minutesFromNow = scheduled.difference(DateTime.now()).inMinutes;
-          _addDebugLog('📅 Will fire at: ${scheduled.hour}:${scheduled.minute}');
+          _addDebugLog(
+            '📅 Will fire at: ${scheduled.hour}:${scheduled.minute}',
+          );
           _addDebugLog('⏱️ Minutes from now: $minutesFromNow');
         }
       } else {
         result['message'] = scheduleResult['message'];
         result['error'] = scheduleResult['error'];
       }
-      
+
       // Verify notification was scheduled
       await _verifyNotificationScheduled();
-      
     } catch (e, stackTrace) {
       result['success'] = false;
       result['message'] = 'Error scheduling notification';
@@ -383,7 +386,7 @@ class ReminderSettingController with ChangeNotifier {
       _addDebugLog('❌ ERROR in scheduling: $e', isError: true);
       _addDebugLog('Stack trace: $stackTrace', isError: true);
     }
-    
+
     return result;
   }
 
@@ -396,7 +399,10 @@ class ReminderSettingController with ChangeNotifier {
         final ourNotification = pending.firstWhere((n) => n.id == habit.id);
         _addDebugLog('   Title: ${ourNotification.title}');
       } else {
-        _addDebugLog('⚠️ WARNING: Notification ${habit.id} not found in pending list!', isError: true);
+        _addDebugLog(
+          '⚠️ WARNING: Notification ${habit.id} not found in pending list!',
+          isError: true,
+        );
         _addDebugLog('   Pending IDs: ${pending.map((n) => n.id).toList()}');
       }
     } catch (e) {
@@ -411,7 +417,10 @@ class ReminderSettingController with ChangeNotifier {
     if (result['success'] == true) {
       _addDebugLog('✅ Test notification sent successfully');
     } else {
-      _addDebugLog('❌ Test notification failed: ${result['message']}', isError: true);
+      _addDebugLog(
+        '❌ Test notification failed: ${result['message']}',
+        isError: true,
+      );
     }
     return result;
   }
@@ -421,10 +430,15 @@ class ReminderSettingController with ChangeNotifier {
     _addDebugLog('🔔 Testing foreground notification');
     try {
       // Use showTestNotification which already exists
-      final result = await _notificationService.showTestNotification(habit.name);
+      final result = await _notificationService.showTestNotification(
+        habit.name,
+      );
       if (result['success'] == true) {
         _addDebugLog('✅ Foreground test notification sent');
-        return {'success': true, 'message': 'Foreground test notification sent'};
+        return {
+          'success': true,
+          'message': 'Foreground test notification sent',
+        };
       } else {
         return {'success': false, 'message': result['message']};
       }
@@ -456,25 +470,30 @@ class ReminderSettingController with ChangeNotifier {
       }
 
       // Jika denied, arahkan user ke Settings
-      _addDebugLog('❌ Exact alarm permission ditolak, buka Settings', isError: true);
+      _addDebugLog(
+        '❌ Exact alarm permission ditolak, buka Settings',
+        isError: true,
+      );
       await openAppSettings();
       return false;
     } catch (e) {
       // Pada Android < 12, permission ini tidak ada → anggap granted
-      _addDebugLog('ℹ️ Exact alarm permission check error (mungkin Android < 12): $e');
+      _addDebugLog(
+        'ℹ️ Exact alarm permission check error (mungkin Android < 12): $e',
+      );
       return true;
     }
   }
 
   Future<void> checkPendingNotifications() async {
     _addDebugLog('📋 ========== CHECKING PENDING NOTIFICATIONS ==========');
-    
+
     final pending = await _notificationService.getPendingNotifications();
     _addDebugLog('   - Total pending: ${pending.length}');
 
     int ourNotifications = 0;
     for (final notification in pending) {
-      if (notification.id == habit.id || 
+      if (notification.id == habit.id ||
           notification.payload?.contains('habit_${habit.id}') == true) {
         ourNotifications++;
         _addDebugLog('   ✅ OUR NOTIFICATION:');
@@ -485,49 +504,62 @@ class ReminderSettingController with ChangeNotifier {
     }
 
     if (ourNotifications == 0) {
-      _addDebugLog('   ❌ NO NOTIFICATIONS FOUND FOR HABIT ${habit.id}', isError: true);
+      _addDebugLog(
+        '   ❌ NO NOTIFICATIONS FOUND FOR HABIT ${habit.id}',
+        isError: true,
+      );
     } else {
-      _addDebugLog('   📊 Found $ourNotifications notification(s) for this habit');
+      _addDebugLog(
+        '   📊 Found $ourNotifications notification(s) for this habit',
+      );
     }
   }
 
   Future<Map<String, dynamic>> checkPermissions() async {
     _addDebugLog('📱 ========== PERMISSION CHECK ==========');
-    
+
     final hasPermission = await _notificationService.checkPermissions();
     _addDebugLog('   - Basic permission granted: $hasPermission');
-    
+
     if (Platform.isAndroid) {
       final android = _notificationService.getAndroidPlugin();
       if (android != null) {
         final notificationsEnabled = await android.areNotificationsEnabled();
-        _addDebugLog('   - Notifications enabled (Android): $notificationsEnabled');
+        _addDebugLog(
+          '   - Notifications enabled (Android): $notificationsEnabled',
+        );
       }
     }
-    
+
     if (!hasPermission) {
-      _addDebugLog('   ⚠️ Please enable notification permissions in device settings', isError: true);
+      _addDebugLog(
+        '   ⚠️ Please enable notification permissions in device settings',
+        isError: true,
+      );
       final requested = await _notificationService.requestPermissions();
       _addDebugLog('   - Permission requested result: $requested');
-      return {'success': requested, 'message': requested ? 'Permission granted' : 'Permission denied'};
+      return {
+        'success': requested,
+        'message': requested ? 'Permission granted' : 'Permission denied',
+      };
     }
-    
+
     return {'success': true, 'message': 'Permission OK'};
   }
 
   Future<void> resetReminderData() async {
     _addDebugLog('🔄 Resetting reminder data for habit ${habit.id}');
-    
+
     try {
       await _repository.deleteAllReminderSettingsForHabit(habit.id);
       _addDebugLog('✅ Deleted from database');
-      
+
       await Supabase.instance.client
           .from('habits')
           .update({'reminder_enabled': false, 'reminder_time': null})
           .eq('id', habit.id);
       _addDebugLog('✅ Reset habit table');
-      
+
       await _notificationService.cancelNotification(habit.id);
       await _notificationService.cancelHabitNotifications(habit.id);
       _addDebugLog('✅ Cancelled notifications');
@@ -554,19 +586,25 @@ class ReminderSettingController with ChangeNotifier {
   void debugCurrentState() {
     _addDebugLog('🎯 ========== CURRENT STATE ==========');
     _addDebugLog('   Habit: ${habit.name} (ID: ${habit.id})');
-    _addDebugLog('   Selected Time: ${getTimeString(_selectedTime)} (${_selectedTime.hour}:${_selectedTime.minute})');
+    _addDebugLog(
+      '   Selected Time: ${getTimeString(_selectedTime)} (${_selectedTime.hour}:${_selectedTime.minute})',
+    );
     _addDebugLog('   Enabled: $_pushNotification');
     _addDebugLog('   Repeat: $_repeatDaily');
     _addDebugLog('   Sound: $_soundEnabled');
     _addDebugLog('   Vibration: $_vibrationEnabled');
-    _addDebugLog('   Snooze: ${_useCustomSnooze ? "Custom $_customSnoozeMinutes" : "${_snoozeOptions[_selectedSnoozeIndex]} minutes"}');
+    _addDebugLog(
+      '   Snooze: ${_useCustomSnooze ? "Custom $_customSnoozeMinutes" : "${_snoozeOptions[_selectedSnoozeIndex]} minutes"}',
+    );
     _addDebugLog('   Has Changes: $_hasChanges');
-    
+
     if (_reminderSetting != null) {
       _addDebugLog('   Saved Reminder: ${_reminderSetting!.formattedTime}');
       _addDebugLog('   Reminder Enabled: ${_reminderSetting!.isEnabled}');
       _addDebugLog('   Reminder Sound: ${_reminderSetting!.isSoundEnabled}');
-      _addDebugLog('   Reminder Vibration: ${_reminderSetting!.isVibrationEnabled}');
+      _addDebugLog(
+        '   Reminder Vibration: ${_reminderSetting!.isVibrationEnabled}',
+      );
     }
     _addDebugLog('   ===================================');
   }

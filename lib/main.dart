@@ -1,7 +1,10 @@
 // lib/main.dart
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:purewill/data/repository/plan_repository.dart';
 import 'package:purewill/data/services/local_notification_service.dart';
 import 'package:purewill/data/services/reminder_sync_service.dart';
@@ -64,8 +67,7 @@ Future<void> main() async {
       _showInAppNotification(response.payload);
 
       // Reschedule for next day if this is a daily reminder
-      if (response.payload != null &&
-          response.payload!.startsWith('habit_')) {
+      if (response.payload != null && response.payload!.startsWith('habit_')) {
         _rescheduleNextDayReminder(response.payload!);
       }
     },
@@ -81,6 +83,13 @@ Future<void> main() async {
     }
   } else {
     debugPrint('⚠️ Running on Web - Skipping notification permission request');
+  }
+
+  if (Platform.isAndroid) {
+    final batteryStatus = await Permission.ignoreBatteryOptimizations.status;
+    if (!batteryStatus.isGranted) {
+      await Permission.ignoreBatteryOptimizations.request();
+    }
   }
 
   // Sync premium status after login
@@ -118,7 +127,9 @@ Future<void> main() async {
   if (!kIsWeb) {
     await _initializeReminderSyncService();
   } else {
-    debugPrint('⚠️ Running on Web - Skipping ReminderSyncService initialization');
+    debugPrint(
+      '⚠️ Running on Web - Skipping ReminderSyncService initialization',
+    );
   }
 
   runApp(const ProviderScope(child: MyApp()));
@@ -130,7 +141,9 @@ Future<void> main() async {
 void _rescheduleNextDayReminder(String payload) {
   // Skip for web
   if (kIsWeb) return;
-  debugPrint('ℹ️ [RESCHEDULE] Tidak perlu reschedule manual — repeat harian sudah dihandle oleh matchDateTimeComponents');
+  debugPrint(
+    'ℹ️ [RESCHEDULE] Tidak perlu reschedule manual — repeat harian sudah dihandle oleh matchDateTimeComponents',
+  );
 }
 
 void _showInAppNotification(String? payload) {
@@ -256,7 +269,7 @@ class MyApp extends StatelessWidget {
         '/signup-password': (context) => const ResetPasswordScreen(),
         '/badges': (context) => const BadgeXpScreen(),
         '/logout': (context) => const LoginScreen(),
-        '/game': (context) => const PetScreen (),
+        '/game': (context) => const PetScreen(),
       },
       debugShowCheckedModeBanner: false,
     );
